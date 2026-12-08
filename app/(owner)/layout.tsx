@@ -19,6 +19,11 @@ import {
   Bell,
   CheckCircle2,
   AlertCircle,
+  Building2,
+  ArrowDownToLine,
+  Bike,
+  Settings,
+  UserRound,
 } from "lucide-react";
 import { io, Socket } from "socket.io-client";
 import { toast } from "sonner";
@@ -139,9 +144,17 @@ export default function OwnerLayout({
     // ── STATUS UPDATE → refresh orders list live ─────────────────────────
     socket.on(
       "order:owner:status-updated",
-      (data: { orderId: string; status: string }) => {
+      (data: {
+        orderId: string;
+        status: string;
+        partnerReportedNotReady?: boolean;
+      }) => {
         queryClient.invalidateQueries({ queryKey: ['my-orders'] });
-        if (data.status === 'confirmed') {
+        if (data.partnerReportedNotReady) {
+          toast.warning(
+            `Partner says order #${data.orderId?.slice(-8)} is not ready. Finish it and mark ready.`,
+          );
+        } else if (data.status === 'confirmed') {
           toast.success(`Order #${data.orderId?.slice(-6)} — Payment confirmed! Ready to prepare.`);
         }
       }
@@ -178,6 +191,7 @@ export default function OwnerLayout({
           icon: <Bell className="h-5 w-5 text-[#98E32F]" />,
           duration: 8000,
         });
+        queryClient.invalidateQueries({ queryKey: ['notifications'] });
         const audio = new Audio("/notification.mp3");
         audio.play().catch(() => {});
       }
@@ -249,8 +263,14 @@ export default function OwnerLayout({
     { name: "My Restaurant", icon: Store, href: "/restaurants" },
     { name: "Menu Items", icon: UtensilsCrossed, href: "/menu" },
     { name: "Orders", icon: ClipboardList, href: "/orders" },
+    { name: "Delivery Partners", icon: Bike, href: "/delivery-partners" },
     { name: "Transactions", icon: Wallet, href: "/transactions" },
+    { name: "Withdrawals", icon: ArrowDownToLine, href: "/withdrawals" },
+    { name: "Bank Accounts", icon: Building2, href: "/bank-accounts" },
     { name: "Reviews", icon: Star, href: "/reviews" },
+    { name: "Notifications", icon: Bell, href: "/notifications" },
+    { name: "Profile", icon: UserRound, href: "/profile" },
+    { name: "Settings", icon: Settings, href: "/settings" },
   ];
 
   return (

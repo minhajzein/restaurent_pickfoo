@@ -98,7 +98,7 @@ export default function RegisterPage() {
           <div className="mb-6 h-20 w-20 relative">
              <Image
                 src="/logo.png" 
-                alt="PickFoo Logo"
+                alt="Pickfoo Logo"
                 fill
                 className="object-contain"
                 priority

@@ -35,20 +35,9 @@ export const useCategories = () => {
     },
   });
 
-  const deleteCategory = useMutation({
-    mutationFn: async (id: string) => {
-      const { data } = await api.delete(`/menu/categories/${id}`);
-      return data.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['my-categories'] });
-    },
-  });
-
   return {
     useMyCategories,
     createCategory,
     updateCategory,
-    deleteCategory,
   };
 };

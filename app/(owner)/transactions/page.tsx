@@ -14,14 +14,16 @@ import {
   Search,
   IndianRupee
 } from 'lucide-react';
+import Link from 'next/link';
 import { useTransactions } from '@/hooks/useTransactions';
 import { Transaction } from '@/types/transaction';
 import { format } from 'date-fns';
 
 export default function OwnerTransactionsPage() {
-  const { useMyTransactions, useTransactionStats } = useTransactions();
+  const { useMyTransactions, useTransactionStats, useWalletSummary } = useTransactions();
   const { data: transactions, isLoading: isListLoading } = useMyTransactions();
   const { data: stats, isLoading: isStatsLoading } = useTransactionStats();
+  const { data: wallet, isLoading: isWalletLoading } = useWalletSummary();
 
   const getStatusStyle = (status: Transaction['status']) => {
     switch (status) {
@@ -52,6 +54,13 @@ export default function OwnerTransactionsPage() {
           <p className="text-white/60 text-sm sm:text-base">Manage your earnings, payouts, and digital settlements.</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
+          <Link
+            href="/withdrawals"
+            className="flex-1 sm:flex-none bg-[#98E32F] text-[#013644] px-6 py-3 rounded-2xl text-sm font-black flex items-center justify-center gap-2 hover:brightness-110 transition-all"
+          >
+            <IndianRupee size={18} />
+            Withdraw
+          </Link>
           <button className="flex-1 sm:flex-none bg-white/5 border border-white/10 px-6 py-3 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 hover:bg-white/10 transition-all">
             <Download size={18} />
             Export CSV
@@ -104,13 +113,26 @@ export default function OwnerTransactionsPage() {
 
         <div className="bg-white/5 border border-white/10 p-6 sm:p-8 rounded-3xl sm:rounded-[2.5rem] relative overflow-hidden group">
           <div className="relative z-10">
-            <p className="text-[10px] sm:text-xs font-bold text-white/30 uppercase tracking-widest mb-1">Pending Payout</p>
+            <p className="text-[10px] sm:text-xs font-bold text-white/30 uppercase tracking-widest mb-1">Wallet Balance</p>
             <div className="flex items-center gap-1 mb-4">
-              <span className="text-3xl sm:text-4xl font-black">₹0</span>
+              <span className={`text-3xl sm:text-4xl font-black ${(wallet?.amountOwed ?? 0) > 0 ? 'text-red-400' : ''}`}>
+                {isWalletLoading ? (
+                  <span className="opacity-20 animate-pulse">----</span>
+                ) : (wallet?.amountOwed ?? 0) > 0 ? (
+                  `-₹${(wallet?.amountOwed ?? 0).toLocaleString()}`
+                ) : (
+                  `₹${(wallet?.balance ?? 0).toLocaleString()}`
+                )}
+              </span>
             </div>
-            <div className="flex items-center gap-2 text-orange-400 text-[9px] sm:text-[10px] font-bold">
-              <Clock size={14} />
-              In process: 2 orders
+            {!isWalletLoading && (wallet?.amountOwed ?? 0) > 0 && (
+              <p className="text-[11px] text-white/50 mb-3">
+                Refund fees exceed your earnings. This will be adjusted from your next orders.
+              </p>
+            )}
+            <div className="flex items-center gap-2 text-[#98E32F] text-[9px] sm:text-[10px] font-bold">
+              <Wallet size={14} />
+              Credits ₹{(wallet?.totalCredit ?? 0).toLocaleString()} · Debits ₹{(wallet?.totalDebit ?? 0).toLocaleString()}
             </div>
           </div>
         </div>

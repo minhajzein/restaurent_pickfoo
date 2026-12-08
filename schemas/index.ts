@@ -1,10 +1,16 @@
 import { z } from 'zod';
+import { RESTAURANT_TYPES } from '@/lib/restaurantTypes';
 
 export const restaurantSchema = z.object({
   name: z.string().min(3, 'Restaurant name must be at least 3 characters'),
-  description: z.string().min(10, 'Description must be at least 10 characters'),
+  description: z.string().default(''),
   email: z.string().email('Invalid support email'),
   contactNumber: z.string().min(10, 'Invalid contact number'),
+  restaurantTypes: z
+    .array(z.enum(RESTAURANT_TYPES))
+    .min(1, 'Select at least one restaurant type'),
+  isPureVegetarian: z.boolean().default(false),
+  brandLogo: z.string().optional(),
   address: z.object({
     street: z.string().min(5, 'Street address is required'),
     city: z.string().min(2, 'City is required'),
@@ -33,6 +39,9 @@ export const restaurantSchema = z.object({
     closeTime: z.string(),
     isClosed: z.boolean(),
   })),
+  agreementAccepted: z.literal(true, {
+    message: 'You must accept the partner agreement',
+  }),
 });
 
 export type RestaurantFormData = z.infer<typeof restaurantSchema>;
@@ -49,7 +58,10 @@ export const menuItemSchema = z.object({
       }),
     )
     .optional(),
-  category: z.string().min(1, 'Category is required'),
+  category: z.string().min(1).optional(),
+  categories: z
+    .array(z.string().min(1, 'Category name is required'))
+    .min(1, 'Select at least one category'),
   type: z.enum(['breakfast', 'lunch', 'dinner']).default('lunch'),
   preparationTime: z
     .number()
@@ -61,10 +73,16 @@ export const menuItemSchema = z.object({
     .default(0),
   isVeg: z.boolean(),
   isActive: z.boolean(),
+  availableFrom: z.string().optional().default(''),
+  availableTo: z.string().optional().default(''),
   image: z.string().optional(),
   ingredients: z
     .array(z.string().min(1, 'Ingredient name is required'))
     .optional(),
+  restaurantTypes: z
+    .array(z.enum(RESTAURANT_TYPES))
+    .min(1, 'Select at least one type')
+    .default(['restaurant']),
   /** Set on submit for menu create (one restaurant per owner). */
   restaurantId: z.string().optional(),
 });

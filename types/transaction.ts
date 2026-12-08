@@ -16,3 +16,11 @@ export interface TransactionStats {
   totalRevenue: number;
   totalTransactions: number;
 }
+
+export interface WalletSummary {
+  totalCredit: number;
+  totalDebit: number;
+  balance: number;
+  /** Debits beyond credits (refund fees), recovered from upcoming orders. */
+  amountOwed: number;
+}

@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useForm, SubmitHandler, useWatch } from "react-hook-form";
+import { useForm, SubmitHandler, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { restaurantSchema, type RestaurantFormData } from "@/schemas";
 import { useRestaurants } from "@/hooks/useRestaurants";
@@ -33,6 +33,12 @@ import axios from "axios";
 import { Restaurant } from "@/types/restaurant";
 import { uploadFile, deleteFile } from "@/lib/upload";
 import ConfirmationModal from "@/components/ConfirmationModal";
+import PartnerAgreement from "@/components/PartnerAgreement";
+import {
+  RESTAURANT_TYPES,
+  restaurantTypeLabel,
+} from "@/lib/restaurantTypes";
+import { toPhoneE164, validateGstin } from "@/lib/gstValidator";
 
 const LocationPicker = dynamic(
   () => import("@/components/Map/LocationPicker"),
@@ -283,6 +289,10 @@ function OwnerRestaurantsPageContent() {
     submitForVerification,
     updateRestaurant,
     deleteRestaurant,
+    verifyGstin,
+    sendPhoneOtp,
+    resendPhoneOtp,
+    verifyPhoneOtp,
   } = useRestaurants();
   const { data: restaurants, isLoading } = useMyRestaurants();
 
@@ -290,6 +300,11 @@ function OwnerRestaurantsPageContent() {
   const [logoUrl, setLogoUrl] = useState<string>("");
   const [docsUrls, setDocsUrls] = useState<Record<string, string>>({});
   const [uploadingFile, setUploadingFile] = useState<string | null>(null);
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [originalContact, setOriginalContact] = useState("");
+  const [gstVerified, setGstVerified] = useState(false);
 
   const handleUpdateSchedule = async (data: {
     openingHours: Restaurant["openingHours"];
@@ -327,6 +342,9 @@ function OwnerRestaurantsPageContent() {
     handleSubmit,
     reset,
     setValue,
+    control,
+    watch,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<RestaurantFormData>({
     resolver: zodResolver(restaurantSchema),
@@ -335,6 +353,9 @@ function OwnerRestaurantsPageContent() {
       description: "",
       email: "",
       contactNumber: "",
+      restaurantTypes: ["restaurant"],
+      isPureVegetarian: false,
+      brandLogo: "",
       address: {
         street: "",
         city: "",
@@ -359,8 +380,14 @@ function OwnerRestaurantsPageContent() {
         closeTime: "22:00",
         isClosed: false,
       })),
+      agreementAccepted: undefined as unknown as true,
     },
   });
+
+  const selectedTypes = watch("restaurantTypes") || [];
+  const watchedGst = watch("legalDocs.gstNumber");
+  const watchedName = watch("name");
+  const watchedContact = watch("contactNumber");
 
   // Restore from sessionStorage on mount
   useEffect(() => {
@@ -370,6 +397,7 @@ function OwnerRestaurantsPageContent() {
     if (savedLogoUrl) {
       setLogoUrl(savedLogoUrl);
       setValue("image", savedLogoUrl);
+      setValue("brandLogo", savedLogoUrl);
     }
 
     if (savedDocsUrls) {
@@ -424,6 +452,7 @@ function OwnerRestaurantsPageContent() {
         }
         setLogoUrl(url);
         setValue("image", url);
+        setValue("brandLogo", url);
       } else {
         if (docsUrls[type]) {
           await deleteFile(docsUrls[type]).catch(console.error);
@@ -465,6 +494,7 @@ function OwnerRestaurantsPageContent() {
         if (logoUrl) await deleteFile(logoUrl);
         setLogoUrl("");
         setValue("image", "");
+        setValue("brandLogo", "");
       } else {
         const url = docsUrls[type];
         if (url) await deleteFile(url);
@@ -499,9 +529,101 @@ function OwnerRestaurantsPageContent() {
     setDocsUrls({});
     setSelectedLocation(null);
     setEditingId(null);
+    setPhoneOtpSent(false);
+    setPhoneVerified(false);
+    setPhoneOtp("");
+    setOriginalContact("");
+    setGstVerified(false);
     // Clear sessionStorage
     sessionStorage.removeItem("restaurant-logo-url");
     sessionStorage.removeItem("restaurant-docs-urls");
+  };
+
+  const toggleRestaurantType = (type: (typeof RESTAURANT_TYPES)[number]) => {
+    const current = getValues("restaurantTypes") || [];
+    if (current.includes(type)) {
+      if (current.length === 1) return;
+      setValue(
+        "restaurantTypes",
+        current.filter((t) => t !== type),
+        { shouldValidate: true },
+      );
+    } else {
+      setValue("restaurantTypes", [...current, type], { shouldValidate: true });
+    }
+  };
+
+  const handleSendPhoneOtp = async (resend = false) => {
+    const phone = toPhoneE164(getValues("contactNumber") || "");
+    if (phone.replace(/\D/g, "").length < 10) {
+      toast.error("Enter a valid 10-digit mobile number");
+      return;
+    }
+    try {
+      const msg = resend
+        ? await resendPhoneOtp.mutateAsync(phone)
+        : await sendPhoneOtp.mutateAsync(phone);
+      setPhoneOtpSent(true);
+      setPhoneVerified(false);
+      setPhoneOtp("");
+      toast.success(msg);
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        toast.error(error.response?.data?.message || "Failed to send OTP");
+      } else {
+        toast.error("Failed to send OTP");
+      }
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    const phone = toPhoneE164(getValues("contactNumber") || "");
+    if (!phoneOtp.trim()) {
+      toast.error("Enter the OTP");
+      return;
+    }
+    try {
+      const verified = await verifyPhoneOtp.mutateAsync({
+        phone,
+        otp: phoneOtp.trim(),
+      });
+      setPhoneVerified(true);
+      setValue("contactNumber", verified || phone);
+      toast.success("Phone verified");
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        toast.error(error.response?.data?.message || "Invalid OTP");
+      } else {
+        toast.error("Invalid OTP");
+      }
+    }
+  };
+
+  const handleVerifyGstin = async () => {
+    const raw = getValues("legalDocs.gstNumber") || "";
+    if (!raw.trim()) {
+      toast.error("Enter GSTIN to verify");
+      return;
+    }
+    const local = validateGstin(raw);
+    if (!local.ok) {
+      toast.error(local.message || "Invalid GSTIN");
+      setGstVerified(false);
+      return;
+    }
+    try {
+      await verifyGstin.mutateAsync(local.gstin);
+      setValue("legalDocs.gstNumber", local.gstin);
+      setGstVerified(true);
+      toast.success("GSTIN verified");
+    } catch (error) {
+      setGstVerified(false);
+      if (axios.isAxiosError(error)) {
+        toast.error(error.response?.data?.message || "GSTIN verification failed");
+      } else {
+        toast.error("GSTIN verification failed");
+      }
+    }
   };
 
   const handleEdit = (restaurant: Restaurant) => {
@@ -513,6 +635,18 @@ function OwnerRestaurantsPageContent() {
     setValue("description", restaurant.description);
     setValue("email", restaurant.email);
     setValue("contactNumber", restaurant.contactNumber);
+    setOriginalContact(restaurant.contactNumber);
+    setPhoneVerified(true);
+    setPhoneOtpSent(false);
+    setPhoneOtp("");
+    setValue(
+      "restaurantTypes",
+      (restaurant.restaurantTypes?.length
+        ? restaurant.restaurantTypes
+        : ["restaurant"]) as RestaurantFormData["restaurantTypes"],
+    );
+    setValue("isPureVegetarian", restaurant.isPureVegetarian === true);
+    setValue("agreementAccepted", true);
 
     setValue("address.street", restaurant.address.street);
     setValue("address.city", restaurant.address.city);
@@ -523,10 +657,12 @@ function OwnerRestaurantsPageContent() {
       setSelectedLocation(restaurant.address.coordinates);
     }
 
-    // Set Image
-    if (restaurant.image) {
-      setLogoUrl(restaurant.image);
-      setValue("image", restaurant.image);
+    // Set Image / brand logo
+    const logo = restaurant.brandLogo || restaurant.image;
+    if (logo) {
+      setLogoUrl(logo);
+      setValue("image", logo);
+      setValue("brandLogo", logo);
     }
 
     // Docs
@@ -536,6 +672,7 @@ function OwnerRestaurantsPageContent() {
     );
     setValue("legalDocs.panNumber", restaurant.legalDocs.panNumber);
     setValue("legalDocs.gstNumber", restaurant.legalDocs.gstNumber);
+    setGstVerified(Boolean(restaurant.legalDocs.gstNumber));
     setValue(
       "legalDocs.tradeLicenseNumber",
       restaurant.legalDocs.tradeLicenseNumber,
@@ -674,26 +811,41 @@ function OwnerRestaurantsPageContent() {
       return;
     }
 
+    const contactChanged =
+      !editingId ||
+      toPhoneE164(data.contactNumber) !== toPhoneE164(originalContact);
+    if (contactChanged && !phoneVerified) {
+      toast.error("Please verify your contact phone number with OTP");
+      return;
+    }
+
+    if (data.legalDocs.gstNumber?.trim() && !gstVerified) {
+      toast.error("Please verify GSTIN before submitting");
+      return;
+    }
+
+    const payload = {
+      ...data,
+      brandLogo: data.brandLogo || data.image || "",
+      image: data.image || data.brandLogo || "",
+      address: {
+        ...data.address,
+        coordinates: selectedLocation || undefined,
+      },
+    };
+    const { agreementAccepted: _agreement, ...apiPayload } = payload;
+
     try {
       if (editingId) {
         await updateRestaurant.mutateAsync({
           id: editingId,
-          data: {
-            ...data,
-            address: {
-              ...data.address,
-              coordinates: selectedLocation || undefined,
-            },
-          },
+          data: apiPayload,
         });
         toast.success("Restaurant updated successfully!");
       } else {
         await createRestaurant.mutateAsync({
-          ...data,
-          address: {
-            ...data.address,
-            coordinates: selectedLocation || undefined,
-          },
+          ...apiPayload,
+          agreementAccepted: true as const,
         });
         toast.success("Restaurant registered successfully!");
       }
@@ -1080,6 +1232,55 @@ function OwnerRestaurantsPageContent() {
 
                         <div className="md:col-span-3">
                           <label className="text-xs font-bold text-white/50 mb-2 block ml-1 uppercase tracking-wider">
+                            Restaurant Types
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {RESTAURANT_TYPES.map((type) => {
+                              const selected = selectedTypes.includes(type);
+                              return (
+                                <button
+                                  key={type}
+                                  type="button"
+                                  onClick={() => toggleRestaurantType(type)}
+                                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                    selected
+                                      ? "bg-[#98E32F] text-[#013644] border-[#98E32F]"
+                                      : "bg-white/5 text-white/60 border-white/10 hover:border-white/30"
+                                  }`}
+                                >
+                                  {restaurantTypeLabel(type)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {errors.restaurantTypes && (
+                            <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold italic">
+                              {errors.restaurantTypes.message}
+                            </p>
+                          )}
+                        </div>
+
+                        <label className="md:col-span-3 flex items-center justify-between p-4 bg-white/5 border border-white/5 rounded-2xl cursor-pointer hover:bg-white/[0.07] transition-all">
+                          <div>
+                            <h4 className="font-bold text-sm mb-0.5">
+                              Pure vegetarian
+                            </h4>
+                            <p className="text-[10px] text-white/40 uppercase tracking-widest font-black">
+                              Show Pure Veg tag — only vegetarian food
+                            </p>
+                          </div>
+                          <div className="relative inline-flex items-center">
+                            <input
+                              type="checkbox"
+                              {...register("isPureVegetarian")}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white/20 peer-checked:after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#98E32F]"></div>
+                          </div>
+                        </label>
+
+                        <div className="md:col-span-3">
+                          <label className="text-xs font-bold text-white/50 mb-2 block ml-1 uppercase tracking-wider">
                             Description
                           </label>
                           <textarea
@@ -1118,7 +1319,7 @@ function OwnerRestaurantsPageContent() {
                           )}
                         </div>
 
-                        <div className="relative group">
+                        <div className="relative group md:col-span-1">
                           <label className="text-xs font-bold text-white/50 mb-2 block ml-1 uppercase tracking-wider">
                             Phone Number
                           </label>
@@ -1128,7 +1329,12 @@ function OwnerRestaurantsPageContent() {
                               size={18}
                             />
                             <input
-                              {...register("contactNumber")}
+                              {...register("contactNumber", {
+                                onChange: () => {
+                                  setPhoneVerified(false);
+                                  setPhoneOtpSent(false);
+                                },
+                              })}
                               type="tel"
                               className={`w-full bg-white/5 border rounded-2xl pl-12 pr-4 py-4 focus:bg-[#98E32F]/5 outline-none transition-all placeholder:text-white/10 ${errors.contactNumber ? "border-red-500/50" : "border-white/10 focus:border-[#98E32F]/50"}`}
                               placeholder="+91 000 000 0000"
@@ -1138,6 +1344,49 @@ function OwnerRestaurantsPageContent() {
                             <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold italic">
                               {errors.contactNumber.message}
                             </p>
+                          )}
+                          <div className="mt-3 flex flex-wrap gap-2 items-center">
+                            <button
+                              type="button"
+                              onClick={() => handleSendPhoneOtp(phoneOtpSent)}
+                              disabled={
+                                sendPhoneOtp.isPending ||
+                                resendPhoneOtp.isPending ||
+                                (phoneVerified &&
+                                  toPhoneE164(watchedContact || "") ===
+                                    toPhoneE164(originalContact || watchedContact || ""))
+                              }
+                              className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-widest hover:bg-white/10 disabled:opacity-40"
+                            >
+                              {sendPhoneOtp.isPending || resendPhoneOtp.isPending
+                                ? "Sending…"
+                                : phoneOtpSent
+                                  ? "Resend OTP"
+                                  : "Send OTP"}
+                            </button>
+                            {phoneVerified && (
+                              <span className="text-[10px] font-bold text-[#98E32F] uppercase tracking-widest">
+                                Verified
+                              </span>
+                            )}
+                          </div>
+                          {phoneOtpSent && !phoneVerified && (
+                            <div className="mt-3 flex gap-2">
+                              <input
+                                value={phoneOtp}
+                                onChange={(e) => setPhoneOtp(e.target.value)}
+                                placeholder="Enter OTP"
+                                className="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm outline-none focus:border-[#98E32F]/50"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleVerifyPhoneOtp}
+                                disabled={verifyPhoneOtp.isPending}
+                                className="px-4 py-3 rounded-2xl bg-[#98E32F] text-[#013644] text-xs font-black disabled:opacity-50"
+                              >
+                                Verify
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -1309,12 +1558,30 @@ function OwnerRestaurantsPageContent() {
                           <label className="text-[10px] font-bold text-white/30 mb-2 block uppercase">
                             GST Number (Optional)
                           </label>
-                          <input
-                            {...register("legalDocs.gstNumber")}
-                            type="text"
-                            className="w-full bg-[#013644] border border-white/10 rounded-2xl px-4 py-4 focus:border-[#98E32F] outline-none text-sm shadow-inner"
-                            placeholder="22AAAAA0000A1Z5"
-                          />
+                          <div className="flex gap-2">
+                            <input
+                              {...register("legalDocs.gstNumber", {
+                                onChange: () => setGstVerified(false),
+                              })}
+                              type="text"
+                              className="w-full bg-[#013644] border border-white/10 rounded-2xl px-4 py-4 focus:border-[#98E32F] outline-none text-sm shadow-inner"
+                              placeholder="22AAAAA0000A1Z5"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleVerifyGstin}
+                              disabled={
+                                verifyGstin.isPending || !watchedGst?.trim()
+                              }
+                              className="shrink-0 px-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-widest hover:bg-white/10 disabled:opacity-40"
+                            >
+                              {verifyGstin.isPending
+                                ? "…"
+                                : gstVerified
+                                  ? "Verified"
+                                  : "Verify"}
+                            </button>
+                          </div>
                         </div>
                         <div>
                           <label className="text-[10px] font-bold text-white/30 mb-2 block uppercase">
@@ -1420,6 +1687,42 @@ function OwnerRestaurantsPageContent() {
                           </div>
                         </div>
                       </div>
+                    </section>
+
+                    <section className="space-y-4">
+                      <div className="flex items-center gap-3 mb-2">
+                        <div className="h-px flex-1 bg-gradient-to-r from-transparent to-white/10"></div>
+                        <h4 className="text-[11px] font-black uppercase tracking-[0.2em] text-[#98E32F]">
+                          Partner Agreement
+                        </h4>
+                        <div className="h-px flex-1 bg-gradient-to-l from-transparent to-white/10"></div>
+                      </div>
+                      <PartnerAgreement businessName={watchedName} compact />
+                      <Controller
+                        name="agreementAccepted"
+                        control={control}
+                        render={({ field }) => (
+                          <label className="flex items-start gap-3 text-sm cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={field.value === true}
+                              onChange={(e) =>
+                                field.onChange(e.target.checked ? true : undefined)
+                              }
+                              className="mt-1 accent-[#98E32F] w-4 h-4"
+                            />
+                            <span className="text-white/70">
+                              I have read and agree to the Restaurant Partner
+                              Onboarding Agreement.
+                            </span>
+                          </label>
+                        )}
+                      />
+                      {errors.agreementAccepted && (
+                        <p className="text-red-500 text-[10px] font-bold italic">
+                          {errors.agreementAccepted.message}
+                        </p>
+                      )}
                     </section>
                   </div>
                 </div>

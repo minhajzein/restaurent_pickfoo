@@ -98,7 +98,7 @@ export default function VerifyEmailPage() {
       <div className="w-full max-w-md space-y-8">
         <div className="flex flex-col items-center text-center">
           <div className="mb-6 h-20 w-20 relative">
-             <Image src="/logo.png" alt="PickFoo Logo" fill className="object-contain" priority />
+             <Image src="/logo.png" alt="Pickfoo Logo" fill className="object-contain" priority />
           </div>
           <h2 className="text-3xl font-bold tracking-tight text-foreground">Verify Email</h2>
           <p className="mt-2 text-sm text-zinc-400">

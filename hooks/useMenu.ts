@@ -11,7 +11,9 @@ export const useMenu = () => {
   const useMyMenu = () => useQuery<MenuItem[]>({
     queryKey: ['my-menu'],
     queryFn: async () => {
-      const { data } = await api.get('/menu');
+      const { data } = await api.get('/menu', {
+        params: { page: 1, limit: 10 },
+      });
       return data.data;
     },
   });

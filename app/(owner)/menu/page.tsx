@@ -27,6 +27,10 @@ import { useCategories } from '@/hooks/useCategories';
 import { toast } from 'sonner';
 import { MenuItem } from '@/types/menu';
 import { uploadFile } from '@/lib/upload';
+import {
+  RESTAURANT_TYPES,
+  restaurantTypeLabel,
+} from '@/lib/restaurantTypes';
 
 
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -57,6 +61,10 @@ export default function OwnerMenuPage() {
   const { data: restaurants } = useMyRestaurants();
   /** Product model: one restaurant per owner; API still returns an array. */
   const ownerRestaurant = restaurants?.[0];
+  const availableMenuTypes =
+    (ownerRestaurant?.restaurantTypes?.length
+      ? ownerRestaurant.restaurantTypes
+      : [...RESTAURANT_TYPES]) as string[];
   const { data: categories } = useMyCategories();
 
   // ... (keep categories state) ...
@@ -87,6 +95,7 @@ export default function OwnerMenuPage() {
       name: '',
       description: '',
       category: '',
+      categories: [],
       type: 'lunch',
        preparationTime: 0,
       packingCharge: 0,
@@ -94,8 +103,11 @@ export default function OwnerMenuPage() {
       variants: [],
       isVeg: true,
       isActive: true,
+      availableFrom: '',
+      availableTo: '',
       image: '',
       ingredients: [],
+      restaurantTypes: ['restaurant'],
     },
   });
 
@@ -115,7 +127,14 @@ export default function OwnerMenuPage() {
     setEditingItemId(item._id);
     setValue('name', item.name);
     setValue('description', item.description);
-    setValue('category', item.category);
+    const cats =
+      item.categories && item.categories.length > 0
+        ? item.categories
+        : item.category
+          ? [item.category]
+          : [];
+    setValue('categories', cats);
+    setValue('category', cats[0] ?? '');
     // Keep price from backend (already lowest variant price)
     setValue('price', item.price);
     if (item.type) {
@@ -131,7 +150,15 @@ export default function OwnerMenuPage() {
     }
     setValue('isVeg', item.isVeg);
     setValue('isActive', item.isActive);
+    setValue('availableFrom', (item as any).availableFrom || '');
+    setValue('availableTo', (item as any).availableTo || '');
     setValue('ingredients', item.ingredients ?? []);
+    setValue(
+      'restaurantTypes',
+      (item.restaurantTypes?.length
+        ? item.restaurantTypes
+        : availableMenuTypes.slice(0, 1)) as MenuItemFormData['restaurantTypes'],
+    );
     
     // Check if variants exist and set them, otherwise empty array
     if (item.variants && item.variants.length > 0) {
@@ -191,8 +218,14 @@ export default function OwnerMenuPage() {
 
   const onSubmit: SubmitHandler<MenuItemFormData> = async (data) => {
     try {
+      const categories = (data.categories ?? []).map((c) => c.trim()).filter(Boolean);
+      const payload: MenuItemFormData = {
+        ...data,
+        categories,
+        category: categories[0] ?? data.category ?? '',
+      };
       if (editingItemId) {
-        await updateMenuItem.mutateAsync({ id: editingItemId, data });
+        await updateMenuItem.mutateAsync({ id: editingItemId, data: payload });
         toast.success('Menu item updated successfully!');
       } else {
         if (!ownerRestaurant) {
@@ -200,7 +233,7 @@ export default function OwnerMenuPage() {
           return;
         }
         await createMenuItem.mutateAsync({
-          ...data,
+          ...payload,
           restaurantId: ownerRestaurant._id,
         });
         toast.success('Menu item added successfully!');
@@ -297,7 +330,14 @@ export default function OwnerMenuPage() {
                           {item.type}
                         </p>
                       )}
-                      <p className="text-white/40 text-xs truncate">{item.category}</p>
+                      <p className="text-white/40 text-xs truncate">
+                        {(item.categories && item.categories.length > 0
+                          ? item.categories
+                          : item.category
+                            ? [item.category]
+                            : []
+                        ).join(' · ') || 'Uncategorized'}
+                      </p>
                     </div>
                     <div>
                       {item.variants && item.variants.length > 0 ? (
@@ -329,6 +369,11 @@ export default function OwnerMenuPage() {
                     {typeof (item as any).preparationTime === 'number' && (item as any).preparationTime > 0 && (
                       <span className="text-[10px] text-white/50 bg-white/5 border border-white/5 px-2 py-1 rounded-lg flex items-center gap-1 w-fit">
                         ⏱ {(item as any).preparationTime} min
+                      </span>
+                    )}
+                    {(item as any).availableFrom && (item as any).availableTo && (
+                      <span className="text-[10px] text-white/50 bg-white/5 border border-white/5 px-2 py-1 rounded-lg flex items-center gap-1 w-fit">
+                        🕒 {(item as any).availableFrom}–{(item as any).availableTo}
                       </span>
                     )}
                     {typeof (item as any).packingCharge === 'number' && (item as any).packingCharge > 0 && (
@@ -368,7 +413,13 @@ export default function OwnerMenuPage() {
           
           {/* Add Item Placeholder */}
           <button 
-            onClick={() => setIsAddItemModalOpen(true)}
+            onClick={() => {
+              const seed = (availableMenuTypes.length
+                ? availableMenuTypes
+                : ['restaurant']) as MenuItemFormData['restaurantTypes'];
+              setValue('restaurantTypes', seed);
+              setIsAddItemModalOpen(true);
+            }}
             className="bg-white/2 border-2 border-dashed border-white/5 rounded-3xl p-8 flex flex-col items-center justify-center gap-2 text-white/20 hover:border-[#98E32F]/50 hover:bg-[#98E32F]/5 transition-all group min-h-[176px]"
           >
             <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
@@ -469,9 +520,9 @@ export default function OwnerMenuPage() {
                       </div>
                       
                       <div className="grid grid-cols-2 gap-4">
-                        <div>
+                        <div className="col-span-2">
                           <div className="flex items-center justify-between mb-2">
-                            <label className="text-[10px] font-bold text-white/30 block uppercase tracking-wider ml-1">Category</label>
+                            <label className="text-[10px] font-bold text-white/30 block uppercase tracking-wider ml-1">Categories</label>
                             <button 
                               type="button" 
                               onClick={() => setIsCategoryModalOpen(true)}
@@ -481,26 +532,114 @@ export default function OwnerMenuPage() {
                             </button>
                           </div>
                           <div className="relative group">
-                            <Tag className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${errors.category ? 'text-red-500' : 'text-white/20 group-focus-within:text-[#98E32F]'}`} size={18} />
-                            <select 
-                              {...register('category')}
-                              className={`w-full bg-white/5 border rounded-2xl pl-12 pr-4 py-3.5 focus:bg-[#98E32F]/5 outline-none appearance-none cursor-pointer ${errors.category ? 'border-red-500/50' : 'border-white/10 focus:border-[#98E32F]/50'}`}
+                            <Tag className={`absolute left-4 top-3.5 transition-colors ${errors.categories ? 'text-red-500' : 'text-white/20 group-focus-within:text-[#98E32F]'}`} size={18} />
+                            <div
+                              className={`w-full min-h-[52px] bg-white/5 border rounded-2xl pl-12 pr-3 py-2.5 flex flex-wrap gap-2 ${
+                                errors.categories ? 'border-red-500/50' : 'border-white/10 focus-within:border-[#98E32F]/50'
+                              }`}
                             >
-                              <option className="bg-[#002833]" value="">Select Category</option>
-                              {categories?.map((cat) => (
-                                <option key={cat._id} className="bg-[#002833]" value={cat.name}>{cat.name}</option>
-                              ))}
-                              {(!categories || categories.length === 0) && (
-                                <>
-                                  <option className="bg-[#002833]">Main Course</option>
-                                  <option className="bg-[#002833]">Starters</option>
-                                  <option className="bg-[#002833]">Breads</option>
-                                  <option className="bg-[#002833]">Beverages</option>
-                                </>
+                              {(watch('categories') || []).length === 0 && (
+                                <span className="text-white/30 text-sm py-1">Select categories</span>
                               )}
-                            </select>
+                              {(watch('categories') || []).map((name) => (
+                                <button
+                                  key={name}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = (watch('categories') || []).filter((c) => c !== name);
+                                    setValue('categories', next, { shouldValidate: true });
+                                    setValue('category', next[0] ?? '', { shouldValidate: true });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-[#98E32F]/15 text-[#98E32F] border border-[#98E32F]/30"
+                                >
+                                  {name}
+                                  <X size={12} />
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                          {errors.category && <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold italic">{errors.category.message}</p>}
+                          <div className="mt-2 flex flex-wrap gap-2 max-h-28 overflow-y-auto">
+                            {(categories ?? []).map((cat) => {
+                              const selected = (watch('categories') || []).includes(cat.name);
+                              return (
+                                <button
+                                  key={cat._id}
+                                  type="button"
+                                  onClick={() => {
+                                    const current = watch('categories') || [];
+                                    const next = selected
+                                      ? current.filter((c) => c !== cat.name)
+                                      : [...current, cat.name];
+                                    setValue('categories', next, { shouldValidate: true });
+                                    setValue('category', next[0] ?? '', { shouldValidate: true });
+                                  }}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                                    selected
+                                      ? 'bg-[#98E32F] text-[#013644] border-[#98E32F]'
+                                      : 'bg-white/5 text-white/60 border-white/10 hover:border-white/30'
+                                  }`}
+                                >
+                                  {selected ? <Check size={12} className="inline mr-1" /> : null}
+                                  {cat.name}
+                                </button>
+                              );
+                            })}
+                            {(!categories || categories.length === 0) && (
+                              <p className="text-white/30 text-xs italic">No categories yet — tap Manage to add one.</p>
+                            )}
+                          </div>
+                          {errors.categories && (
+                            <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold italic">
+                              {errors.categories.message as string}
+                            </p>
+                          )}
+                        </div>
+                        <div className="col-span-2">
+                          <label className="text-[10px] font-bold text-white/30 mb-2 block uppercase tracking-wider ml-1">
+                            Restaurant Types
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {availableMenuTypes.map((type) => {
+                              const selected = (watch('restaurantTypes') || []).includes(
+                                type as MenuItemFormData['restaurantTypes'][number],
+                              );
+                              return (
+                                <button
+                                  key={type}
+                                  type="button"
+                                  onClick={() => {
+                                    const current = watch('restaurantTypes') || [];
+                                    if (current.includes(type as MenuItemFormData['restaurantTypes'][number])) {
+                                      if (current.length === 1) return;
+                                      setValue(
+                                        'restaurantTypes',
+                                        current.filter((t) => t !== type) as MenuItemFormData['restaurantTypes'],
+                                        { shouldValidate: true },
+                                      );
+                                    } else {
+                                      setValue(
+                                        'restaurantTypes',
+                                        [...current, type] as MenuItemFormData['restaurantTypes'],
+                                        { shouldValidate: true },
+                                      );
+                                    }
+                                  }}
+                                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                    selected
+                                      ? 'bg-[#98E32F] text-[#013644] border-[#98E32F]'
+                                      : 'bg-white/5 text-white/60 border-white/10 hover:border-white/30'
+                                  }`}
+                                >
+                                  {restaurantTypeLabel(type)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {errors.restaurantTypes && (
+                            <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold italic">
+                              {errors.restaurantTypes.message as string}
+                            </p>
+                          )}
                         </div>
                         <div>
                           <label className="text-[10px] font-bold text-white/30 mb-2 block uppercase tracking-wider ml-1">Base Price</label>
@@ -539,6 +678,23 @@ export default function OwnerMenuPage() {
                             />
                           </div>
                           {errors.packingCharge && <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold italic">{errors.packingCharge.message}</p>}
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-white/30 mb-2 block uppercase tracking-wider ml-1">Available from</label>
+                          <input
+                            {...register('availableFrom')}
+                            type="time"
+                            className="w-full bg-white/5 border rounded-2xl px-4 py-3.5 focus:bg-[#98E32F]/5 outline-none transition-all border-white/10 focus:border-[#98E32F]/50"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-white/30 mb-2 block uppercase tracking-wider ml-1">Available to</label>
+                          <input
+                            {...register('availableTo')}
+                            type="time"
+                            className="w-full bg-white/5 border rounded-2xl px-4 py-3.5 focus:bg-[#98E32F]/5 outline-none transition-all border-white/10 focus:border-[#98E32F]/50"
+                          />
+                          <p className="text-white/30 text-[10px] mt-1 ml-1">Leave empty for all day (IST)</p>
                         </div>
                       </div>
 

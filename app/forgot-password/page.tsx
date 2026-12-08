@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
             ← Back to sign in
           </Link>
           <div className="mb-6 h-24 w-24 relative">
-            <Image src="/logo.png" alt="PickFoo Logo" fill className="object-contain" priority />
+            <Image src="/logo.png" alt="Pickfoo Logo" fill className="object-contain" priority />
           </div>
           <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-foreground">
             Forgot password

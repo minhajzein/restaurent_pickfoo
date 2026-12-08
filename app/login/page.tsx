@@ -102,14 +102,14 @@ function LoginPageContent() {
           <div className="mb-6 h-24 w-24 relative">
              <Image
                 src="/logo.png" 
-                alt="PickFoo Logo"
+                alt="Pickfoo Logo"
                 fill
                 className="object-contain"
                 priority
               />
           </div>
           <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-foreground">
-            Sign in to PickFoo
+            Sign in to Pickfoo
           </h2>
           <p className="mt-2 text-center text-sm text-zinc-400">
             Or{' '}
