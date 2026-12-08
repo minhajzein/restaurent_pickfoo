@@ -137,7 +137,7 @@ export const useOrders = () => {
       reason?: string;
       orderType?: 'pickup' | 'delivery';
     }) => {
-      const body: Record<string, unknown> = { decision };
+      const body: Record<string, unknown> = { decision, source: 'web' };
       if (reason) body.reason = reason;
       if (orderType) body.orderType = orderType;
       const { data } = await api.put(`/orders/${id}/decision`, body);
