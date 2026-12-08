@@ -322,12 +322,19 @@ export default function OwnerOrdersPage() {
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/20">
                       Order #{order._id.slice(-6)}
                     </span>
-                    <div
-                      className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border flex items-center gap-1.5 ${statusColors[order.status]}`}
-                    >
-                      {getStatusIcon(order.status)}
-                      {order.status.replace(/-/g, ' ')}
-                    </div>
+                    {order.status === 'delivered' && order.paymentStatus === 'refunded' ? (
+                      // Delivered, then refunded in full: show it as refunded.
+                      <div className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border flex items-center gap-1.5 bg-sky-500/10 text-sky-300 border-sky-500/20">
+                        refunded
+                      </div>
+                    ) : (
+                      <div
+                        className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border flex items-center gap-1.5 ${statusColors[order.status]}`}
+                      >
+                        {getStatusIcon(order.status)}
+                        {order.status.replace(/-/g, ' ')}
+                      </div>
+                    )}
                     {order.orderType && (
                       <div className="px-3 py-1 rounded-full text-[9px] font-bold uppercase tracking-widest border border-white/10 bg-white/5 text-white/70 flex items-center gap-1">
                         {order.orderType === 'pickup' ? (
